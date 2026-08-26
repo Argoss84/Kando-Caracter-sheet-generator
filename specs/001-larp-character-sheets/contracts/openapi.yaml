@@ -1,0 +1,768 @@
+openapi: 3.1.0
+info:
+  title: Kandorya Character Sheets API
+  version: 0.1.0
+  description: >
+    MVP REST contract for LARP character sheets, versioned rules catalog,
+    PE journal, academies, i18n admin, and sync conflict resolution.
+servers:
+  - url: /api/v1
+tags:
+  - name: auth
+  - name: characters
+  - name: rules
+  - name: pe
+  - name: academy
+  - name: i18n
+  - name: sync
+  - name: audit
+
+paths:
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Login and obtain tokens
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        "200":
+          description: Tokens issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenPair"
+
+  /me:
+    get:
+      tags: [auth]
+      summary: Current account profile, roles, preferred locale, PE balance
+      operationId: getMe
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountProfile"
+
+  /me/locale:
+    put:
+      tags: [i18n]
+      summary: Update preferred display locale
+      operationId: setPreferredLocale
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [locale]
+              properties:
+                locale: { type: string, example: fr }
+      responses:
+        "204": { description: Updated }
+
+  /characters:
+    get:
+      tags: [characters]
+      summary: List characters for current account (orga may filter)
+      operationId: listCharacters
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: status
+          schema:
+            $ref: "#/components/schemas/CharacterStatus"
+      responses:
+        "200":
+          description: Character summaries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CharacterSummary" }
+    post:
+      tags: [characters]
+      summary: Create draft character
+      operationId: createCharacter
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CharacterCreate"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CharacterDetail"
+
+  /characters/{id}:
+    get:
+      tags: [characters]
+      summary: Get character detail with computed stats
+      operationId: getCharacter
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/CharacterId"
+      responses:
+        "200":
+          description: Detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CharacterDetail"
+    patch:
+      tags: [characters]
+      summary: Update draft selections (blocked if not DRAFT)
+      operationId: updateCharacter
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/CharacterId"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CharacterPatch"
+      responses:
+        "200":
+          description: Updated with recomputed validation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CharacterDetail"
+        "409":
+          description: Version conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConflictPayload"
+
+  /characters/{id}/submit:
+    post:
+      tags: [characters]
+      summary: Submit draft for organizer review
+      operationId: submitCharacter
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/CharacterId"
+      responses:
+        "200":
+          description: Submitted with rules snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CharacterDetail"
+        "422":
+          description: Invalid against active ruleset
+
+  /characters/{id}/review:
+    post:
+      tags: [characters]
+      summary: Organizer approve or reject
+      operationId: reviewCharacter
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/CharacterId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CharacterReview"
+      responses:
+        "200":
+          description: Review applied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CharacterDetail"
+
+  /rulesets/active:
+    get:
+      tags: [rules]
+      summary: Fetch active ruleset catalog (codes + localized labels)
+      operationId: getActiveRuleset
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: locale
+          schema: { type: string, default: fr }
+      responses:
+        "200":
+          description: Active catalog projection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RulesetCatalog"
+
+  /rulesets:
+    post:
+      tags: [rules]
+      summary: Create draft ruleset (RULE_ADMIN)
+      operationId: createRuleset
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name, versionLabel]
+              properties:
+                code: { type: string }
+                name: { type: string }
+                versionLabel: { type: string }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RulesetSummary"
+
+  /rulesets/{id}/publish:
+    post:
+      tags: [rules]
+      summary: Publish ruleset as ACTIVE; rebind drafts
+      operationId: publishRuleset
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Published; returns draft rebind summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ruleset: { $ref: "#/components/schemas/RulesetSummary" }
+                  draftsRebound: { type: integer }
+                  draftsNowInvalid: { type: integer }
+
+  /pe/journal:
+    get:
+      tags: [pe]
+      summary: PE journal for current account
+      operationId: getPeJournal
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Entries newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/PeJournalEntry" }
+    post:
+      tags: [pe]
+      summary: Grant/adjust PE (ORGANIZER/SUPER_ADMIN)
+      operationId: postPeJournal
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PeMutation"
+      responses:
+        "201":
+          description: Recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PeJournalEntry"
+
+  /academy/characters/{id}/enrollments:
+    get:
+      tags: [academy]
+      summary: List academic enrollments for character
+      operationId: listEnrollments
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/CharacterId"
+      responses:
+        "200":
+          description: Enrollments
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AcademicEnrollment" }
+    post:
+      tags: [academy]
+      summary: Enroll in discipline
+      operationId: enrollDiscipline
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/CharacterId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [disciplineCode]
+              properties:
+                disciplineCode: { type: string }
+      responses:
+        "201":
+          description: Enrolled
+        "422":
+          description: Cap or prerequisite failed
+
+  /i18n/locales:
+    get:
+      tags: [i18n]
+      summary: List locales
+      operationId: listLocales
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Locales
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Locale" }
+    post:
+      tags: [i18n]
+      summary: Enable/create locale (admin)
+      operationId: createLocale
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, label]
+              properties:
+                code: { type: string }
+                label: { type: string }
+                enabled: { type: boolean, default: true }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Locale"
+
+  /i18n/translations/import:
+    post:
+      tags: [i18n]
+      summary: Import UI and/or catalog translations for a locale
+      operationId: importTranslations
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranslationImport"
+      responses:
+        "200":
+          description: Import result counts
+
+  /sync/push:
+    post:
+      tags: [sync]
+      summary: Push offline outbox mutations; returns accepts or conflicts
+      operationId: syncPush
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncPushRequest"
+      responses:
+        "200":
+          description: Per-item results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncPushResponse"
+
+  /sync/resolve:
+    post:
+      tags: [sync]
+      summary: Resolve a detected conflict by choosing local or server
+      operationId: syncResolve
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncResolveRequest"
+      responses:
+        "200":
+          description: Winning version applied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CharacterDetail"
+
+  /audit:
+    get:
+      tags: [audit]
+      summary: Query audit events (orga/admin)
+      operationId: queryAudit
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: entityType
+          schema: { type: string }
+        - in: query
+          name: entityId
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AuditEvent" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    CharacterId:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, format: uuid }
+    IfMatch:
+      in: header
+      name: If-Match
+      required: false
+      schema: { type: string }
+      description: Row version / etag for optimistic concurrency
+
+  schemas:
+    TokenPair:
+      type: object
+      required: [accessToken, refreshToken]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresIn: { type: integer }
+
+    AccountProfile:
+      type: object
+      required: [id, email, displayName, roles, preferredLocale, peBalance]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        displayName: { type: string }
+        roles:
+          type: array
+          items: { type: string }
+        preferredLocale: { type: string }
+        peBalance: { type: number }
+
+    CharacterStatus:
+      type: string
+      enum: [DRAFT, SUBMITTED, ACTIVE, WITHDRAWN, DEAD]
+
+    CharacterSummary:
+      type: object
+      required: [id, name, status, rowVersion]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { $ref: "#/components/schemas/CharacterStatus" }
+        rowVersion: { type: integer }
+
+    CharacterCreate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        raceCode: { type: string }
+
+    CharacterPatch:
+      type: object
+      properties:
+        name: { type: string }
+        raceCode: { type: string }
+        archetypeCodes:
+          type: array
+          items: { type: string }
+        skillCodes:
+          type: array
+          items: { type: string }
+        spellCodes:
+          type: array
+          items: { type: string }
+        otherSelectionCodes:
+          type: array
+          items: { type: string }
+
+    ValidationResult:
+      type: object
+      required: [valid, errors, warnings]
+      properties:
+        valid: { type: boolean }
+        errors:
+          type: array
+          items: { type: string }
+        warnings:
+          type: array
+          items: { type: string }
+        costPe: { type: number }
+
+    CharacterReview:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [APPROVE, REJECT]
+        reason: { type: string }
+
+    RulesetSummary:
+      type: object
+      required: [id, code, versionLabel, status]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        versionLabel: { type: string }
+        status:
+          type: string
+          enum: [DRAFT, ACTIVE, ARCHIVED]
+
+    RulesetCatalog:
+      type: object
+      required: [ruleset, entries]
+      properties:
+        ruleset: { $ref: "#/components/schemas/RulesetSummary" }
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogEntry"
+
+    CatalogEntry:
+      type: object
+      required: [entryType, code, label, baseCostPe]
+      properties:
+        entryType: { type: string }
+        code: { type: string }
+        label: { type: string }
+        description: { type: string }
+        baseCostPe: { type: number }
+        category: { type: string }
+        opensCategories:
+          type: array
+          items: { type: string }
+        useRequirements:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+          description: Display-only cast/use conditions (do not block save)
+
+    CatalogOptionAvailability:
+      type: object
+      required: [code, selectable, blockers]
+      description: >
+        Per-option acquisition status for the current sheet draft.
+        When selectable is false and the option is not selected, clients MUST show
+        an information affordance listing blockers (never a silent disable).
+        When selectable is false but the option remains selected (e.g. after
+        archetype removal), clients MUST keep it checked, show invalid/locked
+        state + blockers, and MUST NOT auto-uncheck (FR-004i).
+        After archetype toggle, clients SHOULD refresh this list immediately
+        for skills and spells (FR-004h), optionally via client domain preview
+        then reconcile with the next CharacterDetail response.
+      properties:
+        code: { type: string }
+        selectable: { type: boolean }
+        blockers:
+          type: array
+          items:
+            $ref: "#/components/schemas/AcquisitionBlocker"
+
+    AcquisitionBlocker:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Machine code e.g. MISSING_ARCHETYPE_MAGICIEN
+        message:
+          type: string
+          description: Localized human explanation for the info popover
+
+    CharacterDetail:
+      type: object
+      required: [id, name, status, rulesetId, validation, computedStats, rowVersion]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { $ref: "#/components/schemas/CharacterStatus" }
+        rulesetId: { type: string, format: uuid }
+        rejectionReason: { type: string, nullable: true }
+        selections:
+          type: object
+          additionalProperties: true
+        validation:
+          $ref: "#/components/schemas/ValidationResult"
+        computedStats:
+          type: object
+          additionalProperties: true
+        optionAvailability:
+          type: array
+          items:
+            $ref: "#/components/schemas/CatalogOptionAvailability"
+          description: Acquisition status for spells/talents relative to current selections
+        rowVersion: { type: integer }
+
+    PeJournalEntry:
+      type: object
+      required: [id, deltaPe, reasonCode, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        deltaPe: { type: number }
+        reasonCode: { type: string }
+        characterId: { type: string, format: uuid, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    PeMutation:
+      type: object
+      required: [deltaPe, reasonCode]
+      properties:
+        deltaPe: { type: number }
+        reasonCode: { type: string }
+        characterId: { type: string, format: uuid }
+        note: { type: string }
+
+    AcademicEnrollment:
+      type: object
+      required: [disciplineCode, rankCode]
+      properties:
+        disciplineCode: { type: string }
+        rankCode: { type: string }
+        arcaneCount: { type: integer }
+
+    Locale:
+      type: object
+      required: [code, label, enabled, isDefault]
+      properties:
+        code: { type: string }
+        label: { type: string }
+        enabled: { type: boolean }
+        isDefault: { type: boolean }
+
+    TranslationImport:
+      type: object
+      required: [locale]
+      properties:
+        locale: { type: string }
+        ui:
+          type: object
+          additionalProperties: { type: string }
+        catalog:
+          type: array
+          items:
+            type: object
+            required: [entryCode, label]
+            properties:
+              entryType: { type: string }
+              entryCode: { type: string }
+              label: { type: string }
+              description: { type: string }
+
+    SyncPushRequest:
+      type: object
+      required: [mutations]
+      properties:
+        mutations:
+          type: array
+          items:
+            type: object
+            required: [clientMutationId, entityType, entityId, baseVersion, payload]
+            properties:
+              clientMutationId: { type: string }
+              entityType: { type: string, enum: [character] }
+              entityId: { type: string, format: uuid }
+              baseVersion: { type: integer }
+              payload: { type: object, additionalProperties: true }
+
+    SyncPushResponse:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            type: object
+            required: [clientMutationId, status]
+            properties:
+              clientMutationId: { type: string }
+              status:
+                type: string
+                enum: [accepted, conflict, rejected]
+              conflict:
+                $ref: "#/components/schemas/ConflictPayload"
+
+    ConflictPayload:
+      type: object
+      required: [entityId, serverVersion, serverState, localState]
+      properties:
+        entityId: { type: string, format: uuid }
+        serverVersion: { type: integer }
+        serverState: { type: object, additionalProperties: true }
+        localState: { type: object, additionalProperties: true }
+
+    SyncResolveRequest:
+      type: object
+      required: [entityId, choice, localState]
+      properties:
+        entityId: { type: string, format: uuid }
+        choice:
+          type: string
+          enum: [local, server]
+        localState: { type: object, additionalProperties: true }
+        baseServerVersion: { type: integer }
+
+    AuditEvent:
+      type: object
+      required: [id, actorId, action, entityType, entityId, at]
+      properties:
+        id: { type: string, format: uuid }
+        actorId: { type: string, format: uuid }
+        action: { type: string }
+        entityType: { type: string }
+        entityId: { type: string, format: uuid }
+        before: { type: object, additionalProperties: true }
+        after: { type: object, additionalProperties: true }
+        at: { type: string, format: date-time }
