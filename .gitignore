@@ -7,6 +7,9 @@ dist/
 coverage/
 *.tsbuildinfo
 
+# Private build and development mail
+.local-mail/
+.release/
 # Environment files
 .env
 .env.*

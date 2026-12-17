@@ -1,76 +1,85 @@
 import React from 'react';
-import {
-  IonContent,
-  IonIcon,
-  IonItem,
-  IonLabel,
-  IonList,
-  IonMenu,
-  IonMenuToggle,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
-} from '@ionic/react';
-import { useLocation } from 'react-router-dom';
-import { homeOutline, homeSharp, settingsOutline, settingsSharp } from 'ionicons/icons';
+import { IonHeader, IonIcon } from '@ionic/react';
+import { homeOutline, logOutOutline, chevronDownOutline } from 'ionicons/icons';
+import { useHistory, useLocation } from 'react-router-dom';
+import { useAuth } from '../features/auth/AuthContext';
+import './menu.css';
 
-interface AppPage {
-  url: string;
-  iosIcon: string;
-  mdIcon: string;
-  title: string;
-}
-
-const appPages: AppPage[] = [
-  {
-    title: 'Accueil',
-    url: '/home',
-    iosIcon: homeOutline,
-    mdIcon: homeSharp,
-  },
-  {
-    title: 'Paramètres',
-    url: '/settings',
-    iosIcon: settingsOutline,
-    mdIcon: settingsSharp,
-  },
-];
-
-const Menu: React.FC = () => {
-  const location = useLocation();
-
+export default function Menu({ title }: { title?: string }) {
+  const { profile, logout } = useAuth();
+  const history = useHistory();
+  const { pathname } = useLocation();
+  const has = (role: string) => profile?.roles.some((r) => r === role || r === 'SUPER_ADMIN');
+  const admin = has('RULE_ADMIN'),
+    orga = has('ORGANIZER');
+  const pages = [
+    ['/pe', 'Journal PE'],
+    ['/settings', 'Paramètres'],
+  ];
+  if (orga) pages.push(['/orga/queue', 'File Orga']);
+  if (admin) pages.push(['/admin/catalog', 'Catalogue'], ['/admin/locales', 'Langues']);
+  if (has('SUPER_ADMIN')) pages.push(['/admin/users', 'Utilisateurs']);
+  if (orga || admin) pages.push(['/orga/audit', 'Audit']);
+  function navigate(url: string) {
+    if (url && url !== pathname) history.push(url);
+    else if (url === pathname)
+      document
+        .querySelector<HTMLIonContentElement>(
+          'ion-page:not(.ion-page-hidden) ion-content, .ion-page:not(.ion-page-hidden) > ion-content',
+        )
+        ?.scrollToTop(0);
+  }
+  function disconnect() {
+    logout();
+    // Discard the cached Ionic navigation stack when changing accounts.
+    window.location.replace('/login');
+  }
+  const current = pages.find(([url]) => url === pathname);
   return (
-    <IonMenu contentId="main" type="overlay" side="start">
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>Kando</IonTitle>
-        </IonToolbar>
-      </IonHeader>
-      <IonContent>
-        <IonList>
-          {appPages.map((appPage, index) => (
-            <IonMenuToggle key={index} autoHide={false}>
-              <IonItem
-                className={location.pathname === appPage.url ? 'selected' : ''}
-                routerLink={appPage.url}
-                routerDirection="none"
-                lines="none"
-                detail={false}
-              >
-                <IonIcon
-                  aria-hidden="true"
-                  slot="start"
-                  ios={appPage.iosIcon}
-                  md={appPage.mdIcon}
-                />
-                <IonLabel>{appPage.title}</IonLabel>
-              </IonItem>
-            </IonMenuToggle>
+    <IonHeader className="appbar ion-no-border">
+      <nav aria-label="Navigation principale">
+        <button
+          className="home-link"
+          aria-current={pathname === '/sheets' ? 'page' : undefined}
+          onClick={() => navigate('/sheets')}
+        >
+          <IonIcon aria-hidden="true" icon={homeOutline} />
+          Accueil
+        </button>
+        <div className="nav-links">
+          {pages.map(([url, label]) => (
+            <button
+              key={url}
+              aria-current={pathname === url ? 'page' : undefined}
+              onClick={() => navigate(url)}
+            >
+              {label}
+            </button>
           ))}
-        </IonList>
-      </IonContent>
-    </IonMenu>
+        </div>
+        <label className="nav-compact">
+          Menu <IonIcon icon={chevronDownOutline} aria-hidden="true" />
+          <select
+            aria-label="Menu"
+            value={current?.[0] || ''}
+            onChange={(e) => navigate(e.target.value)}
+          >
+            <option value="" disabled>
+              Navigation
+            </option>
+            {pages.map(([url, label]) => (
+              <option key={url} value={url}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button className="sign-out" onClick={disconnect}>
+          <IonIcon aria-hidden="true" icon={logOutOutline} />
+          Se déconnecter
+        </button>
+      </nav>
+      {title && <h1>{title}</h1>}
+    </IonHeader>
   );
-};
-
-export default Menu;
+}

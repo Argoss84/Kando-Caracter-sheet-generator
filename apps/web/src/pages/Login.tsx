@@ -1,73 +1,70 @@
 import React, { useState } from 'react';
-import {
-  IonButton,
-  IonContent,
-  IonInput,
-  IonItem,
-  IonLabel,
-  IonList,
-  IonPage,
-  IonText,
-  IonTitle,
-  IonToolbar,
-  IonHeader,
-} from '@ionic/react';
+import { IonContent, IonPage } from '@ionic/react';
 import { useHistory } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext';
+import { PrivateLarpButton } from '../features/auth/PrivateLarp';
+import { Initial, Masthead } from '../components/Chronicle';
 
-const LoginPage: React.FC = () => {
+export default function LoginPage() {
   const { login } = useAuth();
   const history = useHistory();
-  const [email, setEmail] = useState('player@example.com');
-  const [password, setPassword] = useState('password123');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  const onSubmit = async () => {
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setError('');
+    setBusy(true);
     try {
-      setError('');
-      await login(email, password);
+      await login(String(data.get('email')).trim(), String(data.get('password')));
       history.replace('/sheets');
-    } catch {
-      setError('Identifiants invalides');
+    } catch (e) {
+      setError(
+        (e as { status?: number }).status === 401
+          ? 'Adresse ou mot de passe incorrect.'
+          : 'Connexion impossible. Vérifiez que le serveur est disponible.',
+      );
+    } finally {
+      setBusy(false);
     }
-  };
-
+  }
   return (
     <IonPage>
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>Kandorya — Connexion</IonTitle>
-        </IonToolbar>
-      </IonHeader>
-      <IonContent className="ion-padding">
-        <IonList>
-          <IonItem>
-            <IonLabel position="stacked">Email</IonLabel>
-            <IonInput value={email} onIonInput={(e) => setEmail(String(e.detail.value ?? ''))} />
-          </IonItem>
-          <IonItem>
-            <IonLabel position="stacked">Mot de passe</IonLabel>
-            <IonInput
-              type="password"
-              value={password}
-              onIonInput={(e) => setPassword(String(e.detail.value ?? ''))}
-            />
-          </IonItem>
-        </IonList>
-        {error && (
-          <IonText color="danger">
-            <p>{error}</p>
-          </IonText>
-        )}
-        <IonButton expand="block" onClick={onSubmit}>
-          Se connecter
-        </IonButton>
-        <IonText color="medium">
-          <p>Demo: player@example.com / password123</p>
-        </IonText>
+      <IonContent className="parchment">
+        <Masthead title="Kandorya" subtitle="Création et suivi de personnages" />
+        <main className="wide login">
+          <form className="sec" onSubmit={submit}>
+            <h2>
+              <Initial text="Connexion" />
+            </h2>
+            {new URLSearchParams(window.location.search).get('password') === 'changed' && (
+              <p role="status">
+                Mot de passe modifié. Reconnectez-vous avec le nouveau mot de passe.
+              </p>
+            )}
+            <label className="f">
+              Adresse e-mail
+              <input name="email" type="email" autoComplete="username" required />
+            </label>
+            <label className="f">
+              Mot de passe
+              <input name="password" type="password" autoComplete="current-password" required />
+            </label>
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            <button className="btn p" disabled={busy}>
+              {busy ? 'Connexion…' : 'Se connecter'}
+            </button>
+            <a className="account-link" href="/inscription">
+              Créer un compte
+            </a>
+            <PrivateLarpButton disabled={busy} />
+          </form>
+        </main>
       </IonContent>
     </IonPage>
   );
-};
-
-export default LoginPage;
+}

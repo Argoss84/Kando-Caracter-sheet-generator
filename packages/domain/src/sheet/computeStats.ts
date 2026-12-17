@@ -1,3 +1,4 @@
+import { academicEffects, type Award } from '../academy/academyRules';
 import type { ComputedStats, RuleCatalogEntry, SheetSelection } from '../index';
 
 const BASE: ComputedStats = {
@@ -11,6 +12,7 @@ const BASE: ComputedStats = {
 export function computeStats(
   selection: SheetSelection,
   _catalog: RuleCatalogEntry[],
+  awards: Award[] = [],
 ): ComputedStats {
   const stats = { ...BASE };
 
@@ -26,5 +28,8 @@ export function computeStats(
     }
   }
 
+  const effects = academicEffects(awards);
+  stats.languages += effects.languages;
+  stats.pugilat += effects.pugilat;
   return stats;
 }

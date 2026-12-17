@@ -1,17 +1,13 @@
+import Menu from '../../components/Menu';
 import React, { useEffect, useState } from 'react';
 import {
-  IonBackButton,
   IonButton,
-  IonButtons,
   IonContent,
-  IonHeader,
   IonInput,
   IonItem,
   IonLabel,
   IonList,
   IonPage,
-  IonTitle,
-  IonToolbar,
   IonText,
 } from '@ionic/react';
 import { api } from '../../api/client';
@@ -31,37 +27,36 @@ const LocaleAdminPage: React.FC = () => {
   }, []);
 
   const create = async () => {
-    await api('/i18n/locales', { method: 'POST', body: JSON.stringify({ code, label, enabled: true }) });
+    await api('/i18n/locales', {
+      method: 'POST',
+      body: JSON.stringify({ code, label, enabled: true }),
+    });
     setMsg('Locale créée');
     await load();
   };
 
   const importDemo = async () => {
-    const result = await api<{ uiCount: number; catalogCount: number }>('/i18n/translations/import', {
-      method: 'POST',
-      body: JSON.stringify({
-        locale: code,
-        ui: {
-          'app.title': 'Kandorya Sheets',
-          'sheets.create': 'Create character',
-          'sheets.list': 'My sheets',
-        },
-        catalog: [{ entryCode: 'RACE_HUMAN', label: 'Human', description: 'Base race' }],
-      }),
-    });
+    const result = await api<{ uiCount: number; catalogCount: number }>(
+      '/i18n/translations/import',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          locale: code,
+          ui: {
+            'app.title': 'Kandorya Sheets',
+            'sheets.create': 'Create character',
+            'sheets.list': 'My sheets',
+          },
+          catalog: [{ entryCode: 'RACE_HUMAN', label: 'Human', description: 'Base race' }],
+        }),
+      },
+    );
     setMsg(`Import UI ${result.uiCount}, catalog ${result.catalogCount}`);
   };
 
   return (
     <IonPage>
-      <IonHeader>
-        <IonToolbar>
-          <IonButtons slot="start">
-            <IonBackButton defaultHref="/sheets" />
-          </IonButtons>
-          <IonTitle>Admin langues</IonTitle>
-        </IonToolbar>
-      </IonHeader>
+      <Menu title="Admin langues" />
       <IonContent className="ion-padding">
         <IonList>
           <IonItem>

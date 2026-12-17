@@ -1,0 +1,87 @@
+.directory {
+  max-width: 1100px;
+}
+.member-search,
+.member-line,
+.member-tags,
+.directory .acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.member-search {
+  align-items: end;
+  margin: 18px 0;
+}
+.member-search label {
+  flex: 1 1 270px;
+  margin: 0;
+}
+.directory article {
+  border-top: 1px solid var(--line);
+  padding: 18px 0;
+}
+.member-line > div:first-child {
+  flex: 1 1 238px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.member-line strong {
+  font-size: 20px;
+}
+.member-tags {
+  flex: 1 1 230px;
+  gap: 6px;
+}
+.member-tags span {
+  padding: 3px 10px;
+  border: 1px solid var(--gold);
+  border-radius: 16px;
+  font-size: 15px;
+}
+.role-editor {
+  padding: 15px 0 0;
+}
+.role-editor fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.role-editor legend {
+  font-weight: bold;
+}
+.role-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  margin: 8px 0 16px;
+}
+.role-editor label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.role-editor input[type='checkbox'] {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  accent-color: var(--wine2);
+  margin: 0;
+}
+.directory .note {
+  margin-bottom: 14px;
+}
+@media (max-width: 620px) {
+  .member-line {
+    align-items: start;
+    flex-direction: column;
+  }
+  .member-line > div:first-child,
+  .member-tags {
+    flex: auto;
+    max-width: 100%;
+  }
+}

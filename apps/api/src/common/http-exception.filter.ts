@@ -23,7 +23,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
       exception instanceof HttpException
         ? exception.getResponse()
         : { message: 'Internal server error' };
-    this.logger.error(exception);
+    if (status >= 500) {
+      this.logger.error(process.env.NODE_ENV === 'production' ? 'HTTP ' + status : exception);
+    }
     res.status(status).json({
       statusCode: status,
       error: typeof body === 'string' ? body : body,

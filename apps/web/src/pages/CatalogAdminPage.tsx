@@ -1,8 +1,8 @@
+import Menu from '../components/Menu';
 import React, { useEffect, useState } from 'react';
 import {
   IonButton,
   IonContent,
-  IonHeader,
   IonInput,
   IonItem,
   IonLabel,
@@ -10,11 +10,7 @@ import {
   IonPage,
   IonSelect,
   IonSelectOption,
-  IonTitle,
-  IonToolbar,
   IonText,
-  IonButtons,
-  IonBackButton,
 } from '@ionic/react';
 import { api } from '../api/client';
 import { EntryTranslationFields } from '../features/catalog-admin/EntryTranslationFields';
@@ -96,14 +92,7 @@ const CatalogAdminPage: React.FC = () => {
 
   return (
     <IonPage>
-      <IonHeader>
-        <IonToolbar>
-          <IonButtons slot="start">
-            <IonBackButton defaultHref="/sheets" />
-          </IonButtons>
-          <IonTitle>Admin catalogue</IonTitle>
-        </IonToolbar>
-      </IonHeader>
+      <Menu title="Admin catalogue" />
       <IonContent className="ion-padding">
         <IonButton onClick={createDraft}>Nouveau brouillon</IonButton>
         <IonItem>
@@ -119,7 +108,11 @@ const CatalogAdminPage: React.FC = () => {
         <IonButton color="success" disabled={!selected} onClick={publish}>
           Publier
         </IonButton>
-        {msg && <IonText><p>{msg}</p></IonText>}
+        {msg && (
+          <IonText>
+            <p>{msg}</p>
+          </IonText>
+        )}
 
         <h3>Nouvelle entrée</h3>
         <IonList>

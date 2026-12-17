@@ -1,4 +1,5 @@
 import type { RuleCatalogEntry, SheetSelection, ValidationResult } from '../index';
+import { academicEffects, type Award } from '../academy/academyRules';
 import { evaluateAcquisition } from './evaluateAcquisition';
 
 function byType(entries: RuleCatalogEntry[], type: string) {
@@ -6,7 +7,7 @@ function byType(entries: RuleCatalogEntry[], type: string) {
 }
 
 /** Mythes et Légendes: 4 PE base, 2 PE if Érudit */
-function skillCost(skill: RuleCatalogEntry, archetypeCodes: string[]): number {
+export function skillCost(skill: RuleCatalogEntry, archetypeCodes: string[]): number {
   if (skill.code === 'SKILL_MYTHES_LEGENDES' && archetypeCodes.includes('ARCH_ERUDIT')) {
     return 2;
   }
@@ -29,14 +30,36 @@ function effectiveOwned(selection: SheetSelection, catalog: RuleCatalogEntry[]):
   return owned;
 }
 
+export function academicCost(
+  entry: RuleCatalogEntry,
+  arches: string[],
+  effects: ReturnType<typeof academicEffects>,
+) {
+  const base = entry.entryType === 'skill' ? skillCost(entry, arches) : entry.baseCostPe;
+  return effects.gifts.has(entry.code)
+    ? 0
+    : Math.max(0, base - (effects.discounts[entry.code] || 0));
+}
+
 export function validateSheet(
   selection: SheetSelection,
   catalog: RuleCatalogEntry[],
   availablePe: number,
+  awards: Award[] = [],
 ): ValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
+  for (const a of awards) {
+    for (const code of a.duplicates || []) {
+      const label = catalog.find((e) => e.code === code)?.label || code;
+      warnings.push(
+        label + ' déjà acquis. Aucun remboursement automatique, à vérifier avec les organisateurs.',
+      );
+    }
+  }
   let costPe = 0;
+  const effects = academicEffects(awards);
+  const cost = (entry: RuleCatalogEntry) => academicCost(entry, selection.archetypeCodes, effects);
 
   const races = byType(catalog, 'race');
   const archetypes = byType(catalog, 'archetype');
@@ -55,7 +78,7 @@ export function validateSheet(
   for (const code of selection.archetypeCodes || []) {
     const a = archetypes.find((x) => x.code === code);
     if (!a) errors.push(`ARCHETYPE_UNKNOWN:${code}`);
-    else costPe += a.baseCostPe;
+    else costPe += cost(a);
   }
 
   for (const code of selection.skillCodes || []) {
@@ -65,10 +88,12 @@ export function validateSheet(
       continue;
     }
     // Free grants are 0 PE even if listed
-    const isGrant = [...(selection.archetypeCodes || [])].some((ac) => {
-      const a = archetypes.find((x) => x.code === ac);
-      return a?.grants?.includes(code);
-    });
+    const isGrant =
+      effects.gifts.has(code) ||
+      [...(selection.archetypeCodes || [])].some((ac) => {
+        const a = archetypes.find((x) => x.code === ac);
+        return a?.grants?.includes(code);
+      });
     const avail = evaluateAcquisition(s, selection, catalog);
     if (!avail.selectable && !owned.has(code)) {
       errors.push(`SKILL_PREREQ:${code}:${avail.blockers.map((b) => b.code).join('|')}`);
@@ -83,7 +108,7 @@ export function validateSheet(
         errors.push(`SKILL_PREREQ:${code}:${avail2.blockers.map((b) => b.code).join('|')}`);
       }
     }
-    if (!isGrant) costPe += skillCost(s, selection.archetypeCodes || []);
+    if (!isGrant) costPe += cost(s);
   }
 
   for (const code of selection.spellCodes || []) {
@@ -92,6 +117,7 @@ export function validateSheet(
       errors.push(`SPELL_UNKNOWN:${code}`);
       continue;
     }
+    if (effects.gifts.has(code)) continue;
     const without = {
       ...selection,
       spellCodes: (selection.spellCodes || []).filter((c) => c !== code),
@@ -100,7 +126,7 @@ export function validateSheet(
     if (!avail.selectable) {
       errors.push(`SPELL_PREREQ:${code}:${avail.blockers.map((b) => b.code).join('|')}`);
     }
-    costPe += sp.baseCostPe;
+    costPe += cost(sp);
   }
 
   if (costPe > availablePe) {

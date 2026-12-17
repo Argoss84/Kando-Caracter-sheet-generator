@@ -52,19 +52,13 @@ export type SheetSelection = {
   spellCodes?: string[];
 };
 
-export { validateSheet } from './sheet/validateSheet';
+export { validateSheet, skillCost } from './sheet/validateSheet';
 export { computeStats } from './sheet/computeStats';
 export { applyPeDelta } from './pe/peBalance';
 export type { PeCap } from './pe/peBalance';
-export {
-  evaluateAcquisition,
-  evaluateCatalogAvailability,
-} from './sheet/evaluateAcquisition';
+export * from './pe/fairs';
+export { evaluateAcquisition, evaluateCatalogAvailability } from './sheet/evaluateAcquisition';
 export type { AcquisitionBlocker, OptionAvailability } from './sheet/evaluateAcquisition';
-export {
-  ACADEMY_CAPS,
-  canEnroll,
-  canAddArcane,
-  RANK_ORDER,
-} from './academy/academyRules';
-export type { EnrollmentInput } from './academy/academyRules';
+export * from './academy/academyRules';
+export * from './academy/startingPlan';
+export { academicCost } from './sheet/validateSheet';

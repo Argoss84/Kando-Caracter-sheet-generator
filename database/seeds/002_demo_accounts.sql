@@ -1,13 +1,13 @@
 -- Demo passwords are bcrypt hashes for: password123
 -- Generated offline for MVP seed; rotate in production.
-INSERT INTO iam.account (id, email, display_name, password_hash, status, preferred_locale, pe_balance)
+INSERT INTO iam.account (id, email, display_name, password_hash, status, preferred_locale)
 VALUES
   ('11111111-1111-1111-1111-111111111111', 'player@example.com', 'Demo Player',
-   '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'ACTIVE', 'fr', 20),
+   '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'ACTIVE', 'fr'),
   ('22222222-2222-2222-2222-222222222222', 'orga@example.com', 'Demo Orga',
-   '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'ACTIVE', 'fr', 0),
+   '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'ACTIVE', 'fr'),
   ('33333333-3333-3333-3333-333333333333', 'rules@example.com', 'Demo Rules',
-   '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'ACTIVE', 'fr', 0)
+   '$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy', 'ACTIVE', 'fr')
 ON CONFLICT DO NOTHING;
 
 -- email unique index is on lower(email); use explicit conflict free insert via not exists

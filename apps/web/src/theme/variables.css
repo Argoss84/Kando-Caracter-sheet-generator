@@ -1,7 +1,631 @@
+@import './parchment.css';
+
 :root {
-  --ion-color-primary: #3d5a40;
-  --ion-color-primary-rgb: 61, 90, 64;
-  --ion-color-primary-contrast: #ffffff;
-  --ion-color-primary-shade: #364f38;
-  --ion-color-primary-tint: #506b53;
+  --ion-font-family: Alegreya, Georgia, serif;
+  --ion-background-color: var(--bg);
+  --ion-text-color: var(--ink);
+  --ion-item-background: var(--panel);
+  --ion-card-background: var(--panel);
+  --ion-color-primary: var(--wine2);
+  --ion-color-primary-rgb: 125, 29, 36;
+  --ion-color-primary-contrast: light-dark(#fff, #20120e);
+  --ion-color-primary-shade: var(--wine);
+  --ion-color-primary-tint: var(--wine2);
+  --ion-color-secondary: var(--acc);
+  --ion-color-danger: var(--warn);
+  --ion-color-medium: var(--mute);
+}
+ion-toolbar {
+  --background: var(--grain), linear-gradient(#2b0b0f, #4a1219);
+  --color: #e9c97a;
+  --border-color: var(--gold);
+  --min-height: 64px;
+  font-family: Cinzel, Georgia, serif;
+}
+ion-back-button,
+ion-toolbar ion-button {
+  --color: #f3e3bf;
+}
+ion-content {
+  --color: var(--ink);
+  font: 17px/1.5 var(--ion-font-family);
+}
+ion-content:not(.parchment)::part(scroll) {
+  max-width: 1060px;
+  margin: auto;
+  padding: 20px max(4vw, 16px);
+}
+ion-list {
+  border: 1px solid var(--gold);
+  border-radius: 6px;
+  margin: 12px 0;
+}
+ion-item {
+  --border-color: var(--line);
+}
+ion-button {
+  font:
+    700 14px Cinzel,
+    Georgia,
+    serif;
+  text-transform: none;
+  --border-radius: 6px;
+}
+.parchment {
+  overflow-wrap: anywhere;
+}
+.parchment :is(.card, .row, .steps button) {
+  color: var(--ink);
+  text-align: left;
+}
+.parchment .top :is(.tab, .btn:not(.s, .p)) {
+  color: #ffebc1;
+  border-color: #d6b064;
+}
+.parchment .top .tab[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--panel);
+}
+.parchment .top .themesel select {
+  background-color: #361014;
+  color: #fff1d2;
+}
+.parchment .top .themesel option {
+  background: #291a14;
+  color: #fff1d2;
+}
+.parchment :is(button, input, select, summary):focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+.parchment .top :focus-visible {
+  outline-color: #ffe2a1;
+}
+.parchment :is(.card, .row):disabled {
+  opacity: 1;
+  -webkit-text-fill-color: currentColor;
+}
+.parchment .btn.p {
+  color: #f8e8c4;
+}
+.parchment .btn.s,
+.parchment .steps button {
+  color: var(--ink);
+}
+.parchment button:disabled {
+  cursor: default;
+}
+.parchment .btn:disabled {
+  background: var(--lock);
+  border-color: var(--line);
+  color: var(--mute);
+  box-shadow: none;
+  opacity: 1;
+}
+.parchment .top {
+  padding-top: calc(22px + var(--ion-safe-area-top, 0px));
+}
+.top-in:last-child {
+  padding-bottom: 20px;
+}
+.top-in > .acts {
+  align-items: center;
+}
+.themesel option {
+  color: var(--ink);
+  background: var(--panel);
+}
+.showna input {
+  width: 22px;
+  flex: none;
+  padding: 0;
+}
+.save-line ion-badge:not([color]) {
+  --background: var(--accbg);
+  --color: var(--acc);
+  border: 1px solid currentColor;
+}
+.parchment .card .t {
+  line-height: 1.35;
+}
+.parchment input[readonly] {
+  color: var(--mute);
+}
+.parchment .tree {
+  gap: 12px;
+}
+.parchment .tree p,
+.parchment .tree header {
+  margin: 0;
+}
+.parchment .tree button {
+  align-self: start;
+}
+.parchment .tab[aria-pressed='true'] {
+  color: var(--ink);
+}
+.parchment .fold,
+.sh-b button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  padding: 0;
+  text-align: left;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+.fold {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.fold small {
+  margin-left: auto;
+}
+.sec,
+.sheet {
+  scroll-margin-top: 65px;
+}
+.cards {
+  margin: 14px 0;
+}
+.roster {
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
+}
+.roster .card {
+  min-height: 92px;
+  justify-content: center;
+}
+.roster .pill {
+  font-size: 22px;
+}
+.gift-note {
+  font-size: 14px;
+  color: var(--acc);
+}
+.row {
+  width: 100%;
+  text-align: left;
+  background: none;
+}
+.row .ds,
+.row .rq,
+.row .ac {
+  display: block;
+}
+.row:hover:enabled {
+  background: color-mix(in srgb, var(--gold) 9%, transparent);
+}
+.row:disabled:not(.on) {
+  background: var(--lock);
+}
+.row:disabled:not(.on) .tick {
+  opacity: 0.5;
+}
+.sh-b .who {
+  font-size: 15px;
+  text-align: center;
+  color: var(--mute);
+}
+.sh-b .warns li {
+  display: block;
+  white-space: normal;
+}
+.sh-b button:hover {
+  text-decoration: underline;
+}
+.sh-f {
+  align-items: center;
+}
+.sh-f small {
+  width: 100%;
+}
+.save-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15px;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--mute);
+}
+.save-line > div {
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.error {
+  color: var(--warn);
+}
+.login {
+  max-width: 590px;
+  padding-top: clamp(24px, 8vh, 92px);
+}
+.login label,
+.login button {
+  margin-top: 18px;
+}
+.login button {
+  width: 100%;
+}
+.account-link {
+  display: block;
+  margin-top: 18px;
+  color: var(--wine2);
+  font-weight: 700;
+  text-align: center;
+  text-underline-offset: 4px;
+}
+.private-larp p {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 15px;
+}
+.private-settings .private-larp p {
+  text-align: left;
+}
+.private-settings .acts {
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.private-settings .f {
+  max-width: 430px;
+}
+.parchment .mbar {
+  color: #f3e3bf;
+  width: 100%;
+  align-items: center;
+}
+.strip {
+  margin: 16px 0;
+}
+.tree header {
+  margin-bottom: 18px;
+}
+.parchment .atab {
+  color: var(--ac);
+}
+.parchment .atab[aria-pressed='true'] {
+  color: var(--panel);
+}
+.paper {
+  max-width: 980px;
+}
+.orga img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.paper pre {
+  white-space: pre-wrap;
+  font: inherit;
+}
+.parchment dialog {
+  max-height: 88dvh;
+  overflow: auto;
+  color: var(--ink);
+}
+.parchment dialog h3 {
+  color: var(--wine2);
+}
+.parchment summary {
+  cursor: pointer;
+  padding: 12px 0;
+}
+.file-drop {
+  display: block;
+  position: relative;
+  text-align: center;
+  padding: 18px 10px;
+  margin: 12px 0;
+  border: 1px dashed var(--gold);
+  border-radius: 8px;
+  color: var(--wine2);
+}
+.file-drop:focus-within,
+.file-drop:hover {
+  background: var(--bg);
+}
+.file-drop input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.parchment .top dialog p {
+  color: var(--ink);
+  font-style: normal;
+}
+.parchment .top dialog p.error {
+  color: var(--warn);
+}
+.parchment .top .top-in > div:first-child {
+  flex: 1 1 660px;
+}
+@media (min-width: 1051px) and (max-width: 1450px) {
+  .top-in h1 {
+    font-size: clamp(28px, 2.55vw, 35px);
+  }
+}
+@media (max-width: 1050px) {
+  .tabs .prefs {
+    order: -1;
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px 12px;
+  }
+  .tabs .tab {
+    flex: 1;
+    justify-content: center;
+    font-size: clamp(11px, 3vw, 16px);
+    padding: 4px;
+    text-align: center;
+  }
+}
+@media (max-width: 600px) {
+  .top-in {
+    align-items: center;
+  }
+  .top-in h1 {
+    font-size: 26px;
+  }
+  .top-in .acts .btn {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+  .top-in .acts {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .sec > h2 {
+    font-size: 21px;
+  }
+  .fold > span:nth-child(2) {
+    flex: 1 1 70%;
+  }
+  .fold-b {
+    flex: none;
+  }
+  .mbar {
+    top: var(--ion-safe-area-top, 0px);
+  }
+  .steps button {
+    min-height: 40px;
+  }
+  .prefs .showna {
+    min-height: 36px;
+    font-size: 14px;
+  }
+  .prefs .themesel {
+    min-height: 40px;
+  }
+  .card b {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Stable colours on Ionic surfaces and native controls, including portalled menus. */
+:root {
+  --ion-overlay-background-color: var(--panel);
+  --ion-toolbar-color: var(--ink);
+  --ion-color-medium-contrast: var(--bg);
+  --ion-color-danger-contrast: var(--bg);
+  --ion-color-secondary-contrast: var(--bg);
+  --ion-color-dark: var(--ink);
+  --ion-color-dark-contrast: var(--bg);
+}
+ion-item,
+ion-list,
+ion-select,
+ion-input,
+ion-textarea,
+ion-popover,
+ion-alert,
+ion-action-sheet {
+  --background: var(--panel);
+  --color: var(--ink);
+  color: var(--ink);
+}
+ion-list,
+ion-select-popover {
+  background: var(--panel);
+}
+ion-alert :is(.alert-radio-label, .alert-title, .alert-message, .alert-checkbox-label),
+ion-action-sheet .action-sheet-button,
+ion-item ion-label,
+ion-item ion-label p {
+  color: var(--ink) !important;
+}
+ion-alert .alert-button,
+ion-alert [aria-checked='true'] .alert-radio-label {
+  color: var(--wine2) !important;
+}
+ion-select::part(icon) {
+  color: var(--gold);
+  opacity: 1;
+}
+ion-input,
+ion-textarea {
+  --placeholder-color: var(--mute);
+  --placeholder-opacity: 1;
+}
+.academy-AVENTURE {
+  --ac: var(--a-aventure);
+}
+.academy-COMBAT {
+  --ac: var(--a-combat);
+}
+.academy-SCIENCES {
+  --ac: var(--a-sciences);
+}
+.academy-MAGIE {
+  --ac: var(--a-magie);
+}
+.academy .trees {
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+}
+.academy .tree {
+  padding: 18px;
+  line-height: 1.38;
+}
+.academy .tree header {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.academy summary {
+  font-weight: 700;
+  color: var(--ink);
+}
+.academy .tree details {
+  border-top: 1px solid var(--line);
+}
+.academy .tree summary,
+.academy .learned strong {
+  color: var(--ac);
+}
+.academy .next-arcane {
+  background: var(--bg);
+  border-left: 3px solid var(--ac);
+  padding: 12px;
+}
+.next-arcane b {
+  display: block;
+  color: var(--ac);
+  margin-bottom: 5px;
+}
+.next-arcane progress {
+  width: 100%;
+  accent-color: var(--ac);
+}
+.academy .lesson {
+  display: grid;
+  gap: 10px;
+}
+.academy .lesson label {
+  display: block;
+  font-size: 15px;
+}
+.academy .lesson .btn {
+  padding: 8px;
+}
+.academy .curriculum {
+  margin: 0;
+  padding-left: 22px;
+}
+.curriculum li {
+  margin-bottom: 10px;
+}
+.academy .constraint {
+  color: var(--mute);
+  font-style: italic;
+}
+.academy .atabs {
+  margin-top: 12px;
+}
+.academy .atab:hover {
+  outline: 2px solid var(--ac);
+  outline-offset: 2px;
+}
+@media (max-width: 600px) {
+  .academy .atabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .academy .atab {
+    padding: 4px;
+  }
+  .academy .tree {
+    padding: 14px;
+  }
+}
+
+/* Draft history and organizer review */
+.plan-row,
+.review-line,
+.review-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.plan-row,
+.review-line {
+  padding: 13px 0;
+  border-bottom: 1px dotted var(--line);
+}
+.plan-row + .acts {
+  margin-top: 12px;
+  align-items: center;
+}
+.review-line:last-child {
+  border-bottom: 0;
+}
+.review-line > div {
+  flex: 1 1 190px;
+}
+.review-line small {
+  display: block;
+  color: var(--mute);
+  font-size: 15px;
+}
+.review-head {
+  padding-bottom: 0;
+  justify-content: flex-start;
+}
+.parchment .review-tabs button[aria-pressed='true'] {
+  background: var(--wine);
+  color: #ffe7ad;
+  border-color: var(--gold);
+}
+.parchment .decision {
+  display: grid;
+  gap: 14px;
+}
+.decision > .btn {
+  justify-self: start;
+}
+.decision textarea {
+  min-height: 84px;
+  resize: vertical;
+}
+.confirm-plan {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.parchment .confirm-plan input {
+  width: 22px;
+  min-height: 22px;
+  flex-shrink: 0;
+  accent-color: var(--acc);
+}
+.parchment .plan-row .btn {
+  font-size: 13px;
+  padding: 6px 12px;
+}
+.parchment .review-line .btn,
+.parchment .decision .btn {
+  white-space: normal;
+  height: auto;
+  padding-block: 8px;
+}
+.parchment .sheet {
+  max-height: calc(100dvh - 106px);
+}
+@media (max-width: 900px) {
+  .parchment .sheet {
+    max-height: none;
+  }
+}
+@media (max-width: 480px) {
+  .review-line > .btn {
+    width: 100%;
+  }
 }

@@ -1,102 +1,125 @@
-import React, { useEffect, useState } from 'react';
-import {
-  IonButton,
-  IonContent,
-  IonHeader,
-  IonItem,
-  IonLabel,
-  IonList,
-  IonPage,
-  IonTitle,
-  IonToolbar,
-  IonButtons,
-} from '@ionic/react';
+import Menu from '../components/Menu';
+import React, { useState } from 'react';
+import { IonContent, IonPage, useIonViewWillEnter } from '@ionic/react';
 import { useHistory } from 'react-router-dom';
+import type { FairCounts, FairState } from '@kandorya/domain';
 import { api } from '../api/client';
 import { useAuth } from '../features/auth/AuthContext';
+import { FairForm } from '../features/pe/FairForm';
+import { Initial, Masthead, statusLabel } from '../components/Chronicle';
+import { useI18n } from '../features/i18n/I18nProvider';
 
 type Summary = { id: string; name: string; status: string; rowVersion: number };
 
-const SheetsPage: React.FC = () => {
-  const { profile, logout } = useAuth();
+export default function SheetsPage() {
+  const { profile, refreshProfile } = useAuth();
+  const { t } = useI18n();
   const history = useHistory();
-  const [items, setItems] = useState<Summary[]>([]);
-
-  const load = async () => {
-    const data = await api<Summary[]>('/characters');
-    setItems(data);
-  };
-
-  useEffect(() => {
-    load().catch(console.error);
+  const [items, setItems] = useState<Summary[]>();
+  const [fairs, setFairs] = useState<FairState>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useIonViewWillEnter(() => {
+    setError('');
+    setFairs(undefined);
+    api<Summary[]>('/characters')
+      .then(setItems)
+      .catch(() => setError('Impossible de charger vos personnages.'));
+    refreshProfile().catch(() => undefined);
   }, []);
-
-  const create = async () => {
-    const created = await api<{ id: string }>('/characters', {
-      method: 'POST',
-      body: JSON.stringify({ name: 'Nouveau personnage', raceCode: 'RACE_HUMAN' }),
-    });
-    history.push(`/sheets/${created.id}`);
-  };
-
+  async function startCreation() {
+    setBusy(true);
+    setError('');
+    try {
+      setFairs(await api<FairState>('/pe/fairs'));
+    } catch {
+      setError('Impossible de charger vos participations. Réessayez.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function create(fairCounts: FairCounts) {
+    setBusy(true);
+    setError('');
+    try {
+      const created = await api<{ id: string }>('/characters', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'Nouveau personnage', fairCounts }),
+      });
+      history.push('/sheets/' + created.id);
+    } catch (e) {
+      if ((e as { status?: number }).status === 409) {
+        await startCreation();
+        setError('Vos participations ont changé. Vérifiez les totaux avant de créer la fiche.');
+      } else {
+        setError('Création impossible. Vérifiez votre connexion et vos participations.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <IonPage>
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>Mes fiches</IonTitle>
-          <IonButtons slot="end">
-            <IonButton onClick={logout}>Quitter</IonButton>
-          </IonButtons>
-        </IonToolbar>
-      </IonHeader>
-      <IonContent className="ion-padding">
-        <p>
-          {profile?.displayName} — PE: {profile?.peBalance}
-        </p>
-        <IonButton expand="block" onClick={create}>
-          Créer une fiche
-        </IonButton>
-        <IonButton expand="block" fill="outline" onClick={() => history.push('/pe')}>
-          Journal PE
-        </IonButton>
-        <IonButton expand="block" fill="outline" onClick={() => history.push('/settings')}>
-          Paramètres
-        </IonButton>
-        {(profile?.roles.includes('RULE_ADMIN') || profile?.roles.includes('SUPER_ADMIN')) && (
-          <>
-            <IonButton expand="block" fill="outline" onClick={() => history.push('/admin/catalog')}>
-              Admin catalogue
-            </IonButton>
-            <IonButton expand="block" fill="outline" onClick={() => history.push('/admin/locales')}>
-              Admin langues
-            </IonButton>
-          </>
-        )}
-        {(profile?.roles.includes('ORGANIZER') || profile?.roles.includes('SUPER_ADMIN')) && (
-          <>
-            <IonButton expand="block" fill="outline" onClick={() => history.push('/orga/queue')}>
-              File Orga
-            </IonButton>
-            <IonButton expand="block" fill="outline" onClick={() => history.push('/orga/audit')}>
-              Audit
-            </IonButton>
-          </>
-        )}
-        <IonList>
-          {items.map((c) => (
-            <IonItem key={c.id} button onClick={() => history.push(`/sheets/${c.id}`)}>
-              <IonLabel>
-                <h2>{c.name}</h2>
-                <p>
-                  {c.status} · v{c.rowVersion}
-                </p>
-              </IonLabel>
-            </IonItem>
-          ))}
-        </IonList>
+      <Menu />
+      <IonContent className="parchment">
+        <Masthead title="Kandorya" subtitle={profile?.displayName} />
+        <main className="wide">
+          <section className="sec">
+            <h2>
+              <Initial
+                text={fairs ? 'Nouvelle fiche · mes foires' : t('sheets.list', 'Mes fiches')}
+              />
+              {!fairs && <small>{profile?.peBalance} PE disponibles</small>}
+            </h2>
+            {error && (
+              <p role="alert" className="error">
+                {error}
+              </p>
+            )}
+            {fairs ? (
+              <FairForm
+                key={JSON.stringify(fairs.counts)}
+                state={fairs}
+                creating
+                busy={busy}
+                onSave={create}
+                onCancel={() => {
+                  setFairs(undefined);
+                  setError('');
+                }}
+              />
+            ) : (
+              <>
+                {!items && !error && <p role="status">Chargement…</p>}
+                {items?.length === 0 && (
+                  <p className="lead">
+                    Créez votre premier personnage pour choisir sa race, ses archétypes et ses
+                    compétences.
+                  </p>
+                )}
+                <div className="cards roster">
+                  {items?.map((c) => (
+                    <button
+                      key={c.id}
+                      className="card"
+                      onClick={() => history.push('/sheets/' + c.id)}
+                    >
+                      <b>{c.name}</b>
+                      <span className="t">
+                        {statusLabel(c.status)} · v{c.rowVersion}
+                      </span>
+                      <span className="pill">›</span>
+                    </button>
+                  ))}
+                </div>
+                <button className="btn p" disabled={busy} onClick={startCreation}>
+                  {busy ? 'Chargement…' : t('sheets.create', 'Créer une fiche')}
+                </button>
+              </>
+            )}
+          </section>
+        </main>
       </IonContent>
     </IonPage>
   );
-};
-
-export default SheetsPage;
+}

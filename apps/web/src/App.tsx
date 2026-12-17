@@ -7,12 +7,15 @@ import { RequireAuth } from './features/auth/RequireAuth';
 import { RequireRole } from './features/auth/RequireRole';
 import { I18nProvider } from './features/i18n/I18nProvider';
 import LoginPage from './pages/Login';
+import Register from './pages/Register';
+import { PrivateLarpCallback } from './features/auth/PrivateLarp';
 import SheetsPage from './pages/SheetsPage';
 import SheetEditPage from './pages/SheetEditPage';
 import CatalogAdminPage from './pages/CatalogAdminPage';
 import PePage from './pages/PePage';
 import OrgaQueuePage from './pages/OrgaQueuePage';
 import SettingsPage from './pages/Settings';
+import Users from './pages/Users';
 import LocaleAdminPage from './features/i18n/LocaleAdminPage';
 import AuditPage from './pages/AuditPage';
 
@@ -32,6 +35,9 @@ const App: React.FC = () => (
         <IonReactRouter>
           <IonRouterOutlet>
             <Route exact path="/login" component={LoginPage} />
+            <Route exact path="/inscription" component={Register} />
+            <Route exact path="/confirmation" render={() => <Register confirm />} />
+            <Route exact path="/auth/private-larp/callback" component={PrivateLarpCallback} />
             <Route
               exact
               path="/sheets"
@@ -65,6 +71,17 @@ const App: React.FC = () => (
               render={() => (
                 <RequireAuth>
                   <SettingsPage />
+                </RequireAuth>
+              )}
+            />
+            <Route
+              exact
+              path="/admin/users"
+              render={() => (
+                <RequireAuth>
+                  <RequireRole roles={['SUPER_ADMIN']}>
+                    <Users />
+                  </RequireRole>
                 </RequireAuth>
               )}
             />

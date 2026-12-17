@@ -1,25 +1,23 @@
+import Menu from '../components/Menu';
 import React from 'react';
-import { IonBackButton, IonButtons, IonContent, IonHeader, IonPage, IonTitle, IonToolbar } from '@ionic/react';
+import { IonContent, IonPage, useIonViewWillEnter } from '@ionic/react';
 import { useParams } from 'react-router-dom';
+import { useAuth } from '../features/auth/AuthContext';
 import { SheetEditor } from '../features/sheet/SheetEditor';
 
-const SheetEditPage: React.FC = () => {
+export default function SheetEditPage() {
   const { id } = useParams<{ id: string }>();
+  const { refreshProfile } = useAuth();
+  useIonViewWillEnter(() => {
+    // PE can change while the player is choosing a character. Keep the cached balance offline.
+    refreshProfile().catch(() => undefined);
+  });
   return (
     <IonPage>
-      <IonHeader>
-        <IonToolbar>
-          <IonButtons slot="start">
-            <IonBackButton defaultHref="/sheets" />
-          </IonButtons>
-          <IonTitle>Éditer la fiche</IonTitle>
-        </IonToolbar>
-      </IonHeader>
-      <IonContent>
-        <SheetEditor id={id} />
+      <Menu />
+      <IonContent className="parchment">
+        <SheetEditor key={id} id={id} />
       </IonContent>
     </IonPage>
   );
-};
-
-export default SheetEditPage;
+}
