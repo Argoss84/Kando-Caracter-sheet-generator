@@ -31,6 +31,20 @@ export class CharacterController {
     return this.review.queue();
   }
 
+  @Get('queue/active')
+  @UseGuards(RolesGuard)
+  @Roles('ORGANIZER', 'SUPER_ADMIN')
+  active() {
+    return this.review.queue(true);
+  }
+
+  @Get(':id/inspection')
+  @UseGuards(RolesGuard)
+  @Roles('ORGANIZER', 'SUPER_ADMIN')
+  inspect(@Param('id') id: string) {
+    return this.review.inspect(id);
+  }
+
   @Get()
   list(@Req() req: { user: { userId: string } }, @Query('status') status?: string) {
     return this.characters.list(req.user.userId, status);
@@ -67,7 +81,13 @@ export class CharacterController {
   reviewCharacter(
     @Req() req: { user: { userId: string } },
     @Param('id') id: string,
-    @Body() body: { decision: 'APPROVE' | 'REJECT'; reason?: string },
+    @Body()
+    body: {
+      decision: 'APPROVE' | 'REJECT';
+      reason?: string;
+      rowVersion?: number;
+      confirmAcademies?: boolean;
+    },
   ) {
     return this.review.review(req.user.userId, id, body);
   }

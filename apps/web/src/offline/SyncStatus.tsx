@@ -3,7 +3,7 @@ import { IonBadge, IonButton } from '@ionic/react';
 import { flushOutbox, type SyncConflict } from './outbox';
 import { ConflictModal } from './ConflictModal';
 
-export function SyncStatus() {
+export function SyncStatus({ onSynced }: { onSynced?: () => void }) {
   const [online, setOnline] = useState(navigator.onLine);
   const [conflict, setConflict] = useState<SyncConflict | null>(null);
   const [info, setInfo] = useState('');
@@ -24,30 +24,44 @@ export function SyncStatus() {
     flushOutbox()
       .then((r) => {
         if (r.conflicts[0]) setConflict(r.conflicts[0]);
-        if (r.accepted) setInfo(`Sync: ${r.accepted} accepté(s)`);
+        if (r.accepted) {
+          setInfo('Modifications synchronisées');
+          onSynced?.();
+        }
       })
       .catch(() => setInfo('Sync en échec'));
-  }, [online]);
+  }, [online, onSynced]);
 
   return (
     <div className="ion-padding-start ion-padding-end">
-      <IonBadge color={online ? 'success' : 'medium'}>{online ? 'En ligne' : 'Hors ligne'}</IonBadge>
+      <IonBadge color={online ? undefined : 'medium'}>
+        {online ? 'En ligne' : 'Hors ligne'}
+      </IonBadge>
       {online && (
         <IonButton
           size="small"
           fill="clear"
           onClick={() =>
-            flushOutbox().then((r) => {
-              if (r.conflicts[0]) setConflict(r.conflicts[0]);
-              setInfo(`Sync: ${r.accepted} ok, ${r.conflicts.length} conflit(s)`);
-            })
+            flushOutbox()
+              .then((r) => {
+                if (r.conflicts[0]) setConflict(r.conflicts[0]);
+                if (r.accepted) onSynced?.();
+                setInfo(r.conflicts.length ? 'Conflit à résoudre' : 'À jour');
+              })
+              .catch(() => setInfo('Synchronisation impossible'))
           }
         >
           Synchroniser
         </IonButton>
       )}
       {info && <small> {info}</small>}
-      <ConflictModal conflict={conflict} onDone={() => setConflict(null)} />
+      <ConflictModal
+        conflict={conflict}
+        onDone={() => {
+          setConflict(null);
+          onSynced?.();
+        }}
+      />
     </div>
   );
 }

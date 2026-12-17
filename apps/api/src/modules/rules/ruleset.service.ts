@@ -38,9 +38,12 @@ export class RulesetService {
   constructor(private readonly db: DatabaseService) {}
 
   async getActive(locale = 'fr') {
-    const rs = await this.db.query<{ id: string; code: string; version_label: string; status: string }>(
-      `SELECT id, code, version_label, status FROM rules.ruleset WHERE status = 'ACTIVE' LIMIT 1`,
-    );
+    const rs = await this.db.query<{
+      id: string;
+      code: string;
+      version_label: string;
+      status: string;
+    }>(`SELECT id, code, version_label, status FROM rules.ruleset WHERE status = 'ACTIVE' LIMIT 1`);
     if (!rs.rows[0]) throw new NotFoundException('No active ruleset');
     const entries = await this.db.query<{
       entry_type: string;
@@ -75,8 +78,11 @@ export class RulesetService {
     };
   }
 
-  async catalogEntries(rulesetId: string): Promise<RuleCatalogEntry[]> {
-    const entries = await this.db.query<{
+  async catalogEntries(
+    rulesetId: string,
+    db: Pick<DatabaseService, 'query'> = this.db,
+  ): Promise<RuleCatalogEntry[]> {
+    const entries = await db.query<{
       entry_type: string;
       code: string;
       category: string | null;
@@ -84,8 +90,11 @@ export class RulesetService {
       opens_categories: string[];
       params: Record<string, unknown>;
     }>(
-      `SELECT entry_type, code, category, base_cost_pe, opens_categories, params
-       FROM rules.rule_entry WHERE ruleset_id = $1 AND is_active = true`,
+      `SELECT e.entry_type, e.code, e.category, e.base_cost_pe, e.opens_categories, e.params,
+              t.label, t.description
+       FROM rules.rule_entry e
+       LEFT JOIN i18n.catalog_translation t ON t.rule_entry_id = e.id AND t.locale = 'fr'
+       WHERE e.ruleset_id = $1 AND e.is_active = true`,
       [rulesetId],
     );
     return entries.rows.map(mapEntry);

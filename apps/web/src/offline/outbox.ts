@@ -23,8 +23,12 @@ export async function queueCharacterPatch(
   baseVersion: number,
   payload: Record<string, unknown>,
 ) {
+  // Each patch contains the complete draft. Merge unsynced edits of the same version.
+  const previous = (await listOutbox()).find(
+    (item) => item.entityId === entityId && item.baseVersion === baseVersion,
+  );
   const item: OutboxItem = {
-    clientMutationId: crypto.randomUUID(),
+    clientMutationId: previous?.clientMutationId ?? crypto.randomUUID(),
     entityType: 'character',
     entityId,
     baseVersion,

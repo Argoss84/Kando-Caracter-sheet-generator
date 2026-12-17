@@ -16,6 +16,10 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const locale = profile?.preferredLocale || 'fr';
 
   const reload = async () => {
+    if (!profile) {
+      setBundle({});
+      return;
+    }
     try {
       const data = await api<Record<string, string>>(`/i18n/ui?locale=${locale}`);
       setBundle(data);
@@ -26,7 +30,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     reload().catch(() => undefined);
-  }, [locale]);
+  }, [locale, profile?.id]);
 
   const t = (key: string, fallback?: string) => bundle[key] || fallback || key;
 
@@ -35,6 +39,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
 export function useI18n() {
   const ctx = useContext(Ctx);
-  if (!ctx) return { t: (_k: string, f?: string) => f || _k, locale: 'fr', reload: async () => undefined };
+  if (!ctx)
+    return { t: (_k: string, f?: string) => f || _k, locale: 'fr', reload: async () => undefined };
   return ctx;
 }

@@ -8,34 +8,29 @@ export class AccountController {
 
   @Get('me')
   @UseGuards(JwtAuthGuard)
-  async me(@Req() req: { user: { userId: string } }) {
+  async me(@Req() req: { user: { userId: string; roles: string[] } }) {
     const acc = await this.db.query(
       `SELECT id, email, display_name AS "displayName", preferred_locale AS "preferredLocale",
-              pe_balance AS "peBalance"
+              pe_balance AS "peBalance",
+              COALESCE(external_subject LIKE 'private-larp:%', false) AS "privateLarpLinked"
        FROM iam.account WHERE id = $1`,
       [req.user.userId],
     );
-    const roles = await this.db.query<{ role_code: string }>(
-      `SELECT role_code FROM iam.account_role WHERE account_id = $1`,
-      [req.user.userId],
-    );
+
     return {
       ...acc.rows[0],
       peBalance: Number(acc.rows[0].peBalance),
-      roles: roles.rows.map((r) => r.role_code),
+      roles: req.user.roles,
     };
   }
 
   @Put('me/locale')
   @UseGuards(JwtAuthGuard)
-  async setLocale(
-    @Req() req: { user: { userId: string } },
-    @Body() body: { locale: string },
-  ) {
-    await this.db.query(`UPDATE iam.account SET preferred_locale = $2, updated_at = now() WHERE id = $1`, [
-      req.user.userId,
-      body.locale,
-    ]);
+  async setLocale(@Req() req: { user: { userId: string } }, @Body() body: { locale: string }) {
+    await this.db.query(
+      `UPDATE iam.account SET preferred_locale = $2, updated_at = now() WHERE id = $1`,
+      [req.user.userId, body.locale],
+    );
     return;
   }
 }

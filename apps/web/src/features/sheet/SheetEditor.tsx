@@ -1,305 +1,385 @@
-import React, { useEffect, useState } from 'react';
-import {
-  IonButton,
-  IonItem,
-  IonLabel,
-  IonList,
-  IonSelect,
-  IonSelectOption,
-  IonText,
-} from '@ionic/react';
-import { api } from '../../api/client';
-import { useAuth } from '../auth/AuthContext';
-import { SheetStatusBanner } from './SheetStatusBanner';
-import { AcademyPanel } from '../academy/AcademyPanel';
+import React, { useRef, useState } from 'react';
+import { Initial, Masthead, ThemePicker } from '../../components/Chronicle';
 import { SyncStatus } from '../../offline/SyncStatus';
-import { preloadOffline, queueCharacterPatch } from '../../offline/sheetOffline';
-import { getCachedCharacter, getCachedCatalog } from '../../offline/db';
-import { GatedOptionRow } from './GatedOptionRow';
-import { SpellPicker } from './SpellPicker';
-import { OverrideGrantsPanel } from './OverrideGrantsPanel';
-import {
-  computeAvailability,
-  type CatalogEntryLike,
-  type AvailabilityRow,
-} from './computeAvailability';
+import { useAuth } from '../auth/AuthContext';
+import { useI18n } from '../i18n/I18nProvider';
+import { AcademyPanel, useAcademies } from '../academy/AcademyPanel';
+import { CatalogOptions } from './GatedOptionRow';
+import { Summary } from './Summary';
+import { PaperSheet } from './PaperSheet';
+import { BackupDialog } from './BackupDialog';
+import { useSheet } from './useSheet';
+import { draftOf, sheetModel, toggle } from './sheetModel';
 
-type CatalogEntry = CatalogEntryLike;
-
-type CharacterDetail = {
-  id: string;
-  name: string;
-  status: string;
-  rowVersion: number;
-  rejectionReason?: string | null;
-  selections: {
-    raceCode?: string;
-    archetypeCodes: string[];
-    skillCodes: string[];
-    spellCodes?: string[];
-  };
-  validation: { valid: boolean; errors: string[]; warnings: string[]; costPe: number };
-  computedStats: Record<string, number>;
-  optionAvailability?: AvailabilityRow[];
-  overrideGrants?: Array<{ code: string; label: string; description?: string }>;
-};
-
-export const SheetEditor: React.FC<{ id: string }> = ({ id }) => {
-  const { refreshProfile } = useAuth();
-  const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
-  const [detail, setDetail] = useState<CharacterDetail | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState('');
-
-  const load = async () => {
-    try {
-      const [cat, ch] = await Promise.all([
-        api<{ entries: CatalogEntry[] }>('/rulesets/active'),
-        api<CharacterDetail>(`/characters/${id}`),
-      ]);
-      setCatalog(cat.entries);
-      setDetail(ch);
-      await preloadOffline(id).catch(() => undefined);
-    } catch {
-      const cached = await getCachedCharacter(id);
-      const cat = await getCachedCatalog();
-      if (cached) setDetail(cached as unknown as CharacterDetail);
-      if (cat?.entries && Array.isArray(cat.entries)) setCatalog(cat.entries as CatalogEntry[]);
-      setMessage('Mode hors ligne (cache)');
-    }
-  };
-
-  useEffect(() => {
-    load().catch(console.error);
-  }, [id]);
-
-  if (!detail) return null;
-
-  const races = catalog.filter((e) => e.entryType === 'race');
-  const archetypes = catalog.filter((e) => e.entryType === 'archetype');
-  const skills = catalog.filter(
-    (e) => e.entryType === 'skill' && !['SKILL_LIVRE_DE_SORTS', 'SKILL_VOL', 'SKILL_PRIERES'].includes(e.code),
+const tabs = ['Personnage', 'Académies', 'Fiche remplie'];
+export function SheetEditor({ id }: { id: string }) {
+  const { profile } = useAuth();
+  const { t } = useI18n();
+  const accountBalance = profile?.peBalance ?? 0;
+  const { state, save, submit, saving, submitting, pending, failed, message, reload } = useSheet(
+    id,
+    accountBalance,
   );
-  const spells = catalog.filter((e) => e.entryType === 'spell');
-  const avail = detail.optionAvailability || [];
-  const availMap = new Map(avail.map((a) => [a.code, a]));
-  const spellCodes = detail.selections.spellCodes || [];
-
-  const applyOptimistic = (
-    nextSelections: CharacterDetail['selections'],
-    name: string,
-  ): CharacterDetail => {
-    const optionAvailability = computeAvailability(catalog, {
-      raceCode: nextSelections.raceCode,
-      archetypeCodes: nextSelections.archetypeCodes,
-      skillCodes: nextSelections.skillCodes,
-      spellCodes: nextSelections.spellCodes || [],
+  const academies = useAcademies(id, reload);
+  const [tab, setTab] = useState(0);
+  const [showLocked, setShowLocked] = useState(false);
+  const [folded, setFolded] = useState<string[]>([]);
+  const root = useRef<HTMLDivElement>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [nameError, setNameError] = useState(false);
+  const switchTab = (i: number) => {
+    setTab(i);
+    root.current?.closest('ion-content')?.scrollToTop(0);
+  };
+  const go = (key: string) => {
+    setFolded((current) => current.filter((k) => k !== key));
+    requestAnimationFrame(() => {
+      const section = root.current?.querySelector<HTMLElement>(
+        key === 'sheet' ? 'aside' : '[data-step="' + key + '"]',
+      );
+      section?.focus({ preventScroll: true });
+      section?.scrollIntoView({ block: 'start' });
     });
-    return {
-      ...detail,
-      name,
-      selections: nextSelections,
-      optionAvailability,
-      // Keep prior validation until server reply; mark invalid hint if any gated selected fails
-      validation: {
-        ...detail.validation,
-        valid:
-          detail.validation.valid &&
-          !optionAvailability.some(
-            (a) =>
-              !a.selectable &&
-              (nextSelections.skillCodes.includes(a.code) ||
-                (nextSelections.spellCodes || []).includes(a.code)),
-          ),
-      },
-    };
   };
-
-  const save = async (
-    patch: Partial<CharacterDetail['selections']> & { name?: string },
-  ) => {
-    setSaving(true);
-    const payload = {
-      name: patch.name ?? detail.name,
-      raceCode: patch.raceCode ?? detail.selections.raceCode,
-      archetypeCodes: patch.archetypeCodes ?? detail.selections.archetypeCodes,
-      skillCodes: patch.skillCodes ?? detail.selections.skillCodes,
-      spellCodes: patch.spellCodes ?? detail.selections.spellCodes ?? [],
-    };
-    const nextSelections = {
-      raceCode: payload.raceCode,
-      archetypeCodes: payload.archetypeCodes,
-      skillCodes: payload.skillCodes,
-      spellCodes: payload.spellCodes,
-    };
-    // FR-004h: immediate client availability refresh (never drop selections — FR-004i)
-    setDetail(applyOptimistic(nextSelections, payload.name));
-
-    try {
-      if (!navigator.onLine) throw new Error('offline');
-      const updated = await api<CharacterDetail>(`/characters/${id}`, {
-        method: 'PATCH',
-        headers: { 'If-Match': String(detail.rowVersion) },
-        body: JSON.stringify(payload),
-      });
-      // Reconcile server authority without clearing client-kept selections
-      setDetail({
-        ...updated,
-        selections: {
-          raceCode: updated.selections.raceCode ?? nextSelections.raceCode,
-          archetypeCodes: updated.selections.archetypeCodes ?? nextSelections.archetypeCodes,
-          skillCodes: updated.selections.skillCodes ?? nextSelections.skillCodes,
-          spellCodes: updated.selections.spellCodes ?? nextSelections.spellCodes,
-        },
-        optionAvailability: updated.optionAvailability ?? computeAvailability(catalog, nextSelections),
-      });
-      setMessage(updated.validation.valid ? 'Enregistré' : 'Enregistré avec erreurs de règles');
-      await refreshProfile();
-    } catch (e) {
-      await queueCharacterPatch(id, detail.rowVersion, payload);
-      setDetail({
-        ...applyOptimistic(nextSelections, payload.name),
-        rowVersion: detail.rowVersion,
-      });
-      setMessage('Hors ligne — modification en file d’attente');
-      console.error(e);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const toggleIn = (list: string[], code: string) => {
-    const set = new Set(list);
-    if (set.has(code)) set.delete(code);
-    else set.add(code);
-    return Array.from(set);
-  };
-
-  const submit = async () => {
-    try {
-      const updated = await api<CharacterDetail>(`/characters/${id}/submit`, { method: 'POST' });
-      setDetail(updated);
-      setMessage('Fiche soumise à l’Orga');
-    } catch {
-      setMessage('Soumission impossible (fiche invalide ou déjà soumise)');
-    }
-  };
-
-  return (
-    <>
-      <SyncStatus />
-      <SheetStatusBanner
-        status={detail.status}
-        rejectionReason={detail.rejectionReason}
-        validationValid={detail.validation.valid}
-      />
-      <IonList>
-        <IonItem>
-          <IonLabel position="stacked">Nom</IonLabel>
-          <input
-            defaultValue={detail.name}
-            onBlur={(e) => save({ name: e.target.value })}
-            style={{ width: '100%', padding: 8 }}
-          />
-        </IonItem>
-        <IonItem>
-          <IonLabel>Race</IonLabel>
-          <IonSelect
-            value={detail.selections.raceCode}
-            onIonChange={(e) => save({ raceCode: String(e.detail.value) })}
+  if (!state)
+    return (
+      <>
+        <Masthead title="Kandorya" />
+        <main className="wide">
+          <p role="status">{message || 'Chargement de la fiche…'}</p>
+          {failed && (
+            <button className="btn s" onClick={reload}>
+              Réessayer
+            </button>
+          )}
+        </main>
+      </>
+    );
+  const { detail, catalog } = state;
+  const budget = detail.peBalance ?? accountBalance;
+  const proposed = (detail.proposedEnrollments || []).map((e) => ({ ...e, id: e.disciplineCode }));
+  const enrollments = proposed.length ? proposed : academies.enrollments;
+  const m = sheetModel(detail, catalog.entries);
+  const draft = draftOf(detail, catalog.entries);
+  const editable = detail.status === 'DRAFT' && !submitting;
+  const { selections: s, computedStats: stats } = detail;
+  const remain = budget - detail.validation.costPe;
+  const byKind = (kind: string) => catalog.entries.filter((e) => e.entryType === kind);
+  const spells = byKind('spell');
+  const hasSpells =
+    !!s.spellCodes?.length ||
+    spells.some((e) => showLocked || m.availability.get(e.code)?.selectable);
+  const steps = [
+    ['identite', 'Identité & PE'],
+    ['race', 'Race'],
+    ['archetypes', 'Archétypes'],
+    ['competences', 'Compétences'],
+  ];
+  if (hasSpells) steps.push(['magie', 'Sorts']);
+  const section = (key: string, title: string, hint: string, children: React.ReactNode) => {
+    const closed = folded.includes(key);
+    return (
+      <section className={'sec' + (closed ? ' folded' : '')} tabIndex={-1} data-step={key}>
+        <h2>
+          <button
+            className="fold"
+            aria-expanded={!closed}
+            onClick={() => setFolded(toggle(folded, key))}
           >
-            {races.map((r) => (
-              <IonSelectOption key={r.code} value={r.code}>
-                {r.label} ({r.baseCostPe} PE)
-              </IonSelectOption>
-            ))}
-          </IonSelect>
-        </IonItem>
-      </IonList>
-
-      <h3 className="ion-padding-start">Archétypes</h3>
-      <IonList>
-        {archetypes.map((a) => {
-          const checked = detail.selections.archetypeCodes.includes(a.code);
-          return (
-            <GatedOptionRow
-              key={a.code}
-              label={`${a.label} (${a.baseCostPe} PE)`}
-              checked={checked}
-              selectable
-              blockers={[]}
-              onToggle={() =>
-                save({ archetypeCodes: toggleIn(detail.selections.archetypeCodes, a.code) })
-              }
-            />
-          );
-        })}
-      </IonList>
-
-      <h3 className="ion-padding-start">Compétences</h3>
-      <IonList>
-        {skills.map((s) => {
-          const av = availMap.get(s.code) || { selectable: true, blockers: [] };
-          const checked = detail.selections.skillCodes.includes(s.code);
-          return (
-            <GatedOptionRow
-              key={s.code}
-              label={`${s.label} [${s.category}] (${s.baseCostPe} PE)`}
-              checked={checked}
-              selectable={av.selectable}
-              blockers={av.blockers}
-              onToggle={() =>
-                save({ skillCodes: toggleIn(detail.selections.skillCodes, s.code) })
-              }
-            />
-          );
-        })}
-      </IonList>
-
-      <SpellPicker
-        spells={spells}
-        selected={spellCodes}
-        availability={avail}
-        onToggle={(code) => save({ spellCodes: toggleIn(spellCodes, code) })}
-      />
-
-      <OverrideGrantsPanel grants={detail.overrideGrants || []} />
-
-      <div className="ion-padding">
-        <p>
-          Coût: {detail.validation.costPe} PE —{' '}
-          {detail.validation.valid ? 'Valide' : 'Invalide'}
-        </p>
-        {!detail.validation.valid && (
-          <IonText color="danger">
-            <ul>
-              {detail.validation.errors.map((e) => (
-                <li key={e}>{e}</li>
-              ))}
-            </ul>
-          </IonText>
-        )}
-        <p>
-          Stats: PV {detail.computedStats.pv} · PA {detail.computedStats.pa} · Mag{' '}
-          {detail.computedStats.paMagic}
-        </p>
-        <IonButton disabled={saving} onClick={() => save({})}>
-          Rafraîchir / sauver
-        </IonButton>
-        {detail.status === 'DRAFT' && (
-          <IonButton
-            color="secondary"
-            disabled={!detail.validation.valid}
-            onClick={submit}
-            className="ion-margin-start"
+            <span className="fold-b" aria-hidden="true">
+              ▾
+            </span>
+            <Initial text={title} />
+            <small>{hint}</small>
+          </button>
+        </h2>
+        <div hidden={closed}>{children}</div>
+      </section>
+    );
+  };
+  const cards = (kind: 'race' | 'archetype') => (
+    <div className="cards">
+      {byKind(kind).map((e) => {
+        const selected =
+          kind === 'race' ? s.raceCode === e.code : s.archetypeCodes.includes(e.code);
+        return (
+          <button
+            key={e.code}
+            className={'card' + (selected ? ' on' : '')}
+            aria-pressed={selected}
+            disabled={!editable}
+            onClick={() => {
+              if (kind === 'race') {
+                if (!selected) save({ raceCode: e.code });
+              } else save({ archetypeCodes: toggle(s.archetypeCodes, e.code) });
+            }}
           >
-            Soumettre à l’Orga
-          </IonButton>
-        )}
-        {message && <p>{message}</p>}
-      </div>
-
-      <AcademyPanel characterId={id} />
-    </>
+            <b>{e.label}</b>
+            <span className="pill">{m.cost(e)} PE</span>
+            {e.description && <span className="t">{e.description}</span>}
+            {!!e.grants?.length && (
+              <span className="gift-note">Accorde {e.grants.map(m.label).join(', ')}</span>
+            )}
+          </button>
+        );
+      })}
+    </div>
   );
-};
+  return (
+    <div ref={root}>
+      <Masthead
+        title={editable ? 'Kandorya – Création de personnage' : 'Kandorya – Fiche de personnage'}
+        subtitle={catalog.ruleset ? 'Règles de jeu · ' + catalog.ruleset.versionLabel : undefined}
+        actions={
+          <>
+            <BackupDialog
+              draft={draft}
+              catalog={catalog.entries}
+              restore={
+                editable
+                  ? (next) => {
+                      switchTab(0);
+                      setConfirming(false);
+                      save(next);
+                    }
+                  : undefined
+              }
+            />
+          </>
+        }
+      >
+        <nav className="tabs" aria-label="Sections">
+          {tabs.map((name, i) => (
+            <button
+              key={name}
+              className="tab"
+              aria-pressed={tab === i}
+              onClick={() => switchTab(i)}
+            >
+              {name}
+            </button>
+          ))}
+          <div className="prefs">
+            {tab === 0 && (
+              <label className="showna">
+                <input
+                  type="checkbox"
+                  checked={showLocked}
+                  onChange={(e) => setShowLocked(e.target.checked)}
+                />{' '}
+                Montrer ce qui est indisponible
+              </label>
+            )}
+            <ThemePicker />
+          </div>
+        </nav>
+      </Masthead>
+      {tab === 0 && (
+        <button className={'mbar' + (remain < 0 ? ' over' : '')} onClick={() => go('sheet')}>
+          <span>
+            <b className="pe">{remain}</b> / {budget} PE
+          </span>
+          <span>
+            <b>{stats.pv}</b> PV
+          </span>
+          <span>Ma fiche ↓</span>
+        </button>
+      )}
+      <div className="wrap" hidden={tab !== 0}>
+        <main>
+          <nav className="steps" aria-label="Étapes">
+            {steps.map(([key, label]) => (
+              <button key={key} onClick={() => go(key)}>
+                {label}
+              </button>
+            ))}
+          </nav>
+          {section(
+            'identite',
+            'Identité & points d’expérience',
+            budget + ' PE',
+            <>
+              <p className="lead">
+                Vos personnages partagent le même budget de PE. Pour déclarer de nouvelles
+                participations aux foires, ouvrez le <strong>Journal PE</strong>.
+              </p>
+              <div className="grid2">
+                <label className="f">
+                  Nom du personnage
+                  <input
+                    key={detail.name}
+                    defaultValue={detail.name}
+                    readOnly={!editable}
+                    maxLength={120}
+                    required
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.blur();
+                    }}
+                    onBlur={(e) => {
+                      const name = e.target.value.trim();
+                      e.target.value = name || detail.name;
+                      setNameError(!name);
+                      if (name && name !== detail.name) save({ name });
+                    }}
+                  />
+                </label>
+                <label className="f">
+                  Joueur
+                  <input readOnly value={profile?.displayName || ''} />
+                </label>
+              </div>
+              {nameError && (
+                <p role="alert" className="error">
+                  Nom vide. Le nom précédent a été conservé.
+                </p>
+              )}
+              <div className="save-line">
+                <SyncStatus onSynced={reload} />
+                <span role="status" className={failed ? 'error' : ''}>
+                  {saving ? 'Enregistrement…' : message}
+                </span>
+                {failed && (
+                  <button className="btn s" onClick={reload}>
+                    Recharger
+                  </button>
+                )}
+              </div>
+            </>,
+          )}
+          {section(
+            'race',
+            'Race',
+            'Un seul choix',
+            <>
+              {cards('race')}
+              {m.powers.map((g) => (
+                <p className="note" key={g.code}>
+                  <strong>{g.label}</strong> {g.description}
+                </p>
+              ))}
+            </>,
+          )}
+          {section(
+            'archetypes',
+            'Archétypes',
+            s.archetypeCodes.length + ' / ' + byKind('archetype').length,
+            <>
+              <p className="lead">
+                Choisissez vos archétypes pour ouvrir leurs compétences. Cliquez de nouveau pour les
+                retirer.
+              </p>
+              {cards('archetype')}
+              {s.archetypeCodes
+                .filter((code) => !m.entries.has(code))
+                .map((code) => (
+                  <button
+                    className="btn s"
+                    disabled={!editable}
+                    key={code}
+                    onClick={() => save({ archetypeCodes: toggle(s.archetypeCodes, code) })}
+                  >
+                    Retirer {code}
+                  </button>
+                ))}
+            </>,
+          )}
+          {section(
+            'competences',
+            'Compétences',
+            s.skillCodes.length + ' / ' + byKind('skill').length,
+            <CatalogOptions
+              kind="skill"
+              model={m}
+              readOnly={!editable}
+              showLocked={showLocked}
+              onToggle={(code) => save({ skillCodes: toggle(draft.skillCodes, code) })}
+            />,
+          )}
+          {hasSpells &&
+            section(
+              'magie',
+              'Livre de sorts',
+              m.spells.length + ' / ' + spells.length,
+              <CatalogOptions
+                kind="spell"
+                model={m}
+                readOnly={!editable}
+                showLocked={showLocked}
+                onToggle={(code) => save({ spellCodes: toggle(draft.spellCodes || [], code) })}
+              />,
+            )}
+        </main>
+        <Summary
+          model={m}
+          budget={budget}
+          player={profile?.displayName}
+          academies={enrollments}
+          go={go}
+        >
+          {editable && (
+            <button className="btn s" onClick={() => switchTab(1)}>
+              {proposed.length ? 'Modifier les académies' : 'Ajouter une académie'}
+            </button>
+          )}
+          <button className="btn s" onClick={() => switchTab(2)}>
+            Voir fiche remplie
+          </button>
+          {editable && (
+            <button
+              className="btn p"
+              disabled={saving || pending || failed || !detail.validation.valid}
+              onClick={() => setConfirming(true)}
+            >
+              {t('sheets.submit', 'Soumettre à l’Orga')}
+            </button>
+          )}
+          {confirming && (
+            <div className="note">
+              {proposed.length > 0 && 'Les académies proposées seront examinées avec la fiche. '}La
+              fiche ne sera plus modifiable après envoi.
+              <div className="acts">
+                <button className="btn s" onClick={() => setConfirming(false)}>
+                  Annuler
+                </button>
+                <button
+                  className="btn p"
+                  disabled={saving || pending || failed || !detail.validation.valid}
+                  onClick={() => {
+                    setConfirming(false);
+                    submit();
+                  }}
+                >
+                  Confirmer l’envoi
+                </button>
+              </div>
+            </div>
+          )}
+          {(message || saving) && (
+            <small role="status" className={failed ? 'error' : ''}>
+              {saving ? 'Enregistrement…' : message}
+            </small>
+          )}
+        </Summary>
+      </div>
+      {tab === 1 && (
+        <AcademyPanel
+          data={academies}
+          model={m}
+          budget={budget}
+          savePlan={(choices) => save({}, { choices, disciplines: academies.disciplines })}
+          saving={saving || submitting || failed}
+          feedback={saving ? 'Enregistrement…' : message}
+          back={() => switchTab(0)}
+        />
+      )}
+      {tab === 2 && (
+        <PaperSheet
+          model={m}
+          budget={budget}
+          player={profile?.displayName || ''}
+          enrollments={enrollments}
+        />
+      )}
+    </div>
+  );
+}

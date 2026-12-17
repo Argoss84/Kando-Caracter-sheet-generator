@@ -1,18 +1,6 @@
+import Menu from '../components/Menu';
 import React, { useEffect, useState } from 'react';
-import {
-  IonBackButton,
-  IonButtons,
-  IonContent,
-  IonHeader,
-  IonItem,
-  IonLabel,
-  IonList,
-  IonPage,
-  IonTitle,
-  IonToolbar,
-  IonInput,
-  IonButton,
-} from '@ionic/react';
+import { IonContent, IonItem, IonLabel, IonList, IonPage, IonInput, IonButton } from '@ionic/react';
 import { api } from '../api/client';
 
 type AuditRow = {
@@ -39,18 +27,14 @@ const AuditPage: React.FC = () => {
 
   return (
     <IonPage>
-      <IonHeader>
-        <IonToolbar>
-          <IonButtons slot="start">
-            <IonBackButton defaultHref="/sheets" />
-          </IonButtons>
-          <IonTitle>Audit</IonTitle>
-        </IonToolbar>
-      </IonHeader>
+      <Menu title="Audit" />
       <IonContent className="ion-padding">
         <IonItem>
           <IonLabel position="stacked">Filtrer entityType</IonLabel>
-          <IonInput value={entityType} onIonInput={(e) => setEntityType(String(e.detail.value ?? ''))} />
+          <IonInput
+            value={entityType}
+            onIonInput={(e) => setEntityType(String(e.detail.value ?? ''))}
+          />
         </IonItem>
         <IonButton onClick={() => load().catch(console.error)}>Filtrer</IonButton>
         <IonList>

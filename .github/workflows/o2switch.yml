@@ -1,0 +1,111 @@
+name: GenericGN sur o2switch
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  # For merged PRs (including forks), use only the trusted base repository and its main branch.
+  pull_request_target:
+    branches: [main]
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Compiler et tester GenericGN
+    if: github.event_name == 'pull_request' || github.event.pull_request.merged == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: kandorya_fair_test
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kandorya_fair_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:local_ci_only@127.0.0.1:5432/kandorya_fair_test
+      KANDORYA_FAIR_TEST_URL: postgresql://postgres:local_ci_only@127.0.0.1:5432/kandorya_fair_test
+      REACT_APP_API_URL: /api/v1
+      GENERATE_SOURCEMAP: 'false'
+      RELEASE_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Installer et compiler
+        run: |
+          npm ci --no-fund --no-audit
+          npm run build
+      - name: Vérifier les migrations et les tests sur la base temporaire
+        run: |
+          node apps/api/dist/database/migrate.js
+          node apps/api/dist/database/seed.js --no-demo
+          npm test -w @kandorya/domain
+          npm test -w @kandorya/api
+          npm test -w @kandorya/web -- --watchAll=false --runInBand
+          python3 -B -m unittest discover -s deploy -p 'test_publish.py'
+      - name: Construire et démarrer le paquet de production en local
+        run: |
+          node deploy/package-update.cjs "$RUNNER_TEMP/release"
+          node deploy/test-update.cjs "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: github.event_name == 'pull_request_target' && github.event.pull_request.merged == true
+        with:
+          name: genericgn-${{ github.sha }}
+          overwrite: true
+          path: ${{ runner.temp }}/release/
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Publier la fusion sur o2switch
+    needs: verify
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.sha == github.event.pull_request.merge_commit_sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency:
+      group: genericgn-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: deploy
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: genericgn-${{ github.sha }}
+          path: ${{ runner.temp }}/release
+      - name: Vérifier que la fusion est toujours en tête de main
+        id: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$latest" == "$GITHUB_SHA" && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Une version plus récente est déjà présente sur main.'
+          fi
+      - name: Livrer par FTPS, redémarrer Passenger et vérifier le site
+        if: steps.revision.outputs.publish == 'true'
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+          O2SWITCH_FTPS_HOST: ${{ vars.O2SWITCH_FTPS_HOST }}
+          O2SWITCH_FTPS_USER: ${{ secrets.O2SWITCH_FTPS_USER }}
+          O2SWITCH_FTPS_PASSWORD: ${{ secrets.O2SWITCH_FTPS_PASSWORD }}
+        run: python3 deploy/publish.py "$RUNNER_TEMP/release"

@@ -8,6 +8,7 @@ type Profile = {
   roles: string[];
   preferredLocale: string;
   peBalance: number;
+  privateLarpLinked: boolean;
 };
 
 type AuthCtx = {
@@ -52,6 +53,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    sessionStorage.removeItem('privateLarpFlow');
     clearTokens();
     setProfile(null);
   };
