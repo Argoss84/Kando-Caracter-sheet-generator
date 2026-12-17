@@ -95,10 +95,11 @@ Le [workflow GenericGN](.github/workflows/o2switch.yml) compile et teste les pro
 vers `main` avec PostgreSQL 16 et Node 22. Il démarre aussi le paquet dans un dossier
 temporaire, avec une invitation et des clés de test.
 
-Après fusion d’une PR dans `main`, le workflow reconstruit la version fusionnée.
-Le job de publication exige des tests réussis et vérifie que la fusion est toujours
-en tête de `main`. Les pushs directs et les fermetures sans fusion ne publient rien.
-Le job utilise exclusivement les fichiers issus de la branche de destination.
+Après un push sur `main`, le workflow teste le commit reçu. Il interroge ensuite
+l’API GitHub pour vérifier que ce commit correspond exactement à la fusion d’une
+PR vers `main` dans ce dépôt. Seule une fusion confirmée et testée peut être
+publiée. Le workflow vérifie à nouveau la tête de `main` juste avant le transfert.
+Les pushs directs, les pushs forcés et les fermetures sans fusion ne publient rien.
 
 Pour une application Passenger déjà initialisée, configurer dans GitHub Actions
 la variable `O2SWITCH_FTPS_HOST` et les secrets `O2SWITCH_FTPS_USER` et

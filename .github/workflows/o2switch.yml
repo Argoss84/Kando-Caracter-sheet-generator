@@ -4,10 +4,9 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
-  # For merged PRs (including forks), use only the trusted base repository and its main branch.
-  pull_request_target:
+  # Build the actual main commit, including for PRs from forks.
+  push:
     branches: [main]
-    types: [closed]
 
 permissions:
   contents: read
@@ -15,7 +14,14 @@ permissions:
 jobs:
   verify:
     name: Compiler et tester GenericGN
-    if: github.event_name == 'pull_request' || github.event.pull_request.merged == true
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'push' && !github.event.created && !github.event.deleted && !github.event.forced)
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      merged: ${{ steps.merge.outputs.merged }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -54,13 +60,22 @@ jobs:
           npm test -w @kandorya/domain
           npm test -w @kandorya/api
           npm test -w @kandorya/web -- --watchAll=false --runInBand
-          python3 -B -m unittest discover -s deploy -p 'test_publish.py'
+          python3 -B -m unittest discover -s deploy
       - name: Construire et démarrer le paquet de production en local
         run: |
           node deploy/package-update.cjs "$RUNNER_TEMP/release"
           node deploy/test-update.cjs "$RUNNER_TEMP/release"
+      - name: Vérifier que le commit provient d’une PR fusionnée sur main
+        id: merge
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+            python3 deploy/check_merge.py >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: github.event_name == 'pull_request_target' && github.event.pull_request.merged == true
+        if: github.event_name == 'push' && steps.merge.outputs.merged == 'true'
         with:
           name: genericgn-${{ github.sha }}
           overwrite: true
@@ -72,10 +87,9 @@ jobs:
     name: Publier la fusion sur o2switch
     needs: verify
     if: >-
-      github.event_name == 'pull_request_target' &&
-      github.event.pull_request.merged == true &&
-      github.event.pull_request.base.ref == 'main' &&
-      github.sha == github.event.pull_request.merge_commit_sha
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      needs.verify.outputs.merged == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     concurrency:
